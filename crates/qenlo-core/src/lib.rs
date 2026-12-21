@@ -397,9 +397,8 @@ impl CoreStore {
         let lanes_per_row = (dimension / LANE)
             .checked_add(usize::from(dimension % LANE != 0))
             .ok_or(Error::CapacityExceeded)?;
-        let code_stride = dimension
-            .checked_add(CODE_ALIGN - 1)
-            .and_then(|rounded| rounded.checked_div(CODE_ALIGN))
+        let code_stride = (dimension / CODE_ALIGN)
+            .checked_add(usize::from(dimension % CODE_ALIGN != 0))
             .and_then(|quotient| quotient.checked_mul(CODE_ALIGN))
             .ok_or(Error::CapacityExceeded)?;
         Ok(Self {
@@ -2394,11 +2393,12 @@ mod tests {
 
     #[test]
     fn new_with_max_dimension_is_error_not_panic() {
-        // `next_multiple_of(16)` overflows for usize::MAX and MAX - 15;
-        // `div_ceil(8)` overflows for usize::MAX and MAX - 7.
+        // `next_multiple_of(16)` overflows for usize::MAX and MAX - 14
+        // (first value whose rounding exceeds usize::MAX);
+        // `div_ceil(8)` overflows for usize::MAX and MAX - 6.
         assert!(CoreStore::new(usize::MAX).is_err());
-        assert!(CoreStore::new(usize::MAX - 15).is_err());
-        assert!(CoreStore::new(usize::MAX - 7).is_err());
+        assert!(CoreStore::new(usize::MAX - 14).is_err());
+        assert!(CoreStore::new(usize::MAX - 6).is_err());
         assert!(CoreStore::new(16).is_ok());
         assert!(CoreStore::new(17).is_ok());
     }
