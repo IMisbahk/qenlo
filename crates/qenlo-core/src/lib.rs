@@ -1387,7 +1387,7 @@ impl CoreStore {
         let parts = match scan {
             ExactScan::Certified | ExactScan::Int8 | ExactScan::Legacy => 1,
             ExactScan::Parallel => pool::threads(),
-            ExactScan::Auto => auto_scan_parts(
+            ExactScan::Auto => Self::auto_scan_parts(
                 slots.len(),
                 self.dimension,
                 if int8.is_some() {
