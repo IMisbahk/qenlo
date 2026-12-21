@@ -1,0 +1,25 @@
+sdk/python/tests/test_validate_u64_i64_bool.py
+  s_bf34165a3d530f::t_d358645596c0e1 1-56
+sdk/typescript/src/index.ts
+  s_bf34165a3d530f::t_8a314c87c4eaf7 216-230
+sdk/typescript/test/prototype-config.test.ts
+  s_bf34165a3d530f::t_35939a435e1bc9 1-31
+sdk/python/src/qenlo/_collection.py
+  s_bf34165a3d530f::t_e239f7d874bd5d 174-175,181-182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "dcbbea1bdd8dcdcc9e1348bf244fe0cec008e326",
+  "prompts": {},
+  "sessions": {
+    "s_bf34165a3d530f": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d677983fcffeWKvyIBFsRLcZBb",
+        "model": "muse-glimmer-1.5-30b-uncensored"
+      },
+      "human_author": "Misbah Khursheed <m.misbahkhursheed@gmail.com>"
+    }
+  }
+}
