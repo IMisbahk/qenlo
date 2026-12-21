@@ -342,9 +342,10 @@ fn stage_wal(
     mutations: &[CoreMutation<'_>],
     max_load_bytes: u64,
 ) -> Result<u64, StorageError> {
+    // `create_new` (O_EXCL): a pre-planted symlink at `pending` fails the
+    // open instead of truncating the file it points at.
     let file = OpenOptions::new()
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .write(true)
         .open(pending)?;
     let mut writer = CheckedWriter::new(BufWriter::new(file));
@@ -432,6 +433,14 @@ fn replay_wal(
         return Err(StorageError::Corrupt(
             "non-contiguous WAL generation range".into(),
         ));
+    }
+    // A declared count cannot exceed what the file's payload can hold: the
+    // smallest record is a Delete (8-byte tag + 8-byte id). Reject before
+    // `with_capacity` so a header claiming e.g. u64::MAX records cannot
+    // allocate unbounded memory from a tiny file.
+    let payload_bytes = file_len - WAL_HEADER_BYTES - CHECKSUM_BYTES;
+    if count > payload_bytes / 16 {
+        return Err(StorageError::LoadLimitExceeded);
     }
     let count = usize::try_from(count).map_err(|_| StorageError::LoadLimitExceeded)?;
     let mut mutations = Vec::with_capacity(count);
@@ -521,11 +530,9 @@ pub(crate) fn write_snapshot_with_limit(
 }
 
 fn write_snapshot_file(path: &Path, store: &CoreStore) -> Result<(), StorageError> {
-    let file = OpenOptions::new()
-        .create(true)
-        .truncate(true)
-        .write(true)
-        .open(path)?;
+    // `create_new` (O_EXCL): never follow a pre-planted symlink at the
+    // staged path and truncate its target.
+    let file = OpenOptions::new().create_new(true).write(true).open(path)?;
     write_snapshot_to(file, store)
 }
 
@@ -851,7 +858,12 @@ fn write_head(path: &Path, generation: u64) -> io::Result<()> {
     let checksum = crc32fast::hash(&bytes[..16]);
     bytes[16..].copy_from_slice(&checksum.to_le_bytes());
     let pending = path.join("HEAD.pending");
-    let mut file = File::create(&pending)?;
+    // `create_new` (O_EXCL): never follow a pre-planted symlink at the
+    // staged path and truncate its target.
+    let mut file = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&pending)?;
     file.write_all(&bytes)?;
     file.sync_all()?;
     drop(file);
@@ -898,7 +910,12 @@ fn write_manifest(
     let checksum = crc32fast::hash(&bytes[..32]);
     bytes[32..36].copy_from_slice(&checksum.to_le_bytes());
     let pending = path.join("MANIFEST.pending");
-    let mut file = File::create(&pending)?;
+    // `create_new` (O_EXCL): never follow a pre-planted symlink at the
+    // staged path and truncate its target.
+    let mut file = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&pending)?;
     file.write_all(&bytes)?;
     file.sync_all()?;
     drop(file);
@@ -1448,6 +1465,72 @@ mod tests {
         .unwrap();
         assert!(matches!(open(&gap), Err(StorageError::Corrupt(_))));
         fs::remove_dir_all(gap).unwrap();
+    }
+
+    #[test]
+    fn wal_count_bounded_by_payload_before_with_capacity() {
+        let path = temp_dir("wal-count");
+        fs::create_dir_all(&path).unwrap();
+        // Header only: payload is 0 bytes, so any count > 0 is impossible
+        // and must fail as LoadLimitExceeded, not allocate `count` entries.
+        let count = usize::MAX as u64;
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(WAL_MAGIC);
+        bytes.extend_from_slice(&WAL_VERSION.to_le_bytes());
+        bytes.extend_from_slice(&2_u32.to_le_bytes());
+        bytes.extend_from_slice(&0_u64.to_le_bytes());
+        bytes.extend_from_slice(&count.to_le_bytes());
+        bytes.extend_from_slice(&count.to_le_bytes());
+        bytes.extend_from_slice(&0_u32.to_le_bytes());
+        let wal = path.join("wal.qwal");
+        fs::write(&wal, bytes).unwrap();
+        let mut store = CoreStore::new(2).unwrap();
+        assert!(matches!(
+            replay_wal(&wal, &mut store, count, MAX_LOAD_BYTES),
+            Err(StorageError::LoadLimitExceeded)
+        ));
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn staged_writes_do_not_follow_symlinks() {
+        use std::os::unix::fs::symlink;
+        let root = temp_dir("symlink-staged");
+        fs::create_dir_all(&root).unwrap();
+        let victim = root.join("victim");
+        fs::write(&victim, b"victim").unwrap();
+        let store = populated_store();
+
+        let pending = root.join("canonical-00000000000000000004.pending");
+        symlink(&victim, &pending).unwrap();
+        assert!(write_snapshot_file(&pending, &store).is_err());
+        assert_eq!(fs::read(&victim).unwrap(), b"victim");
+
+        let wal_pending = root.join("wal-00000000000000000001.pending");
+        symlink(&victim, &wal_pending).unwrap();
+        assert!(
+            stage_wal(
+                &wal_pending,
+                2,
+                0,
+                1,
+                1,
+                &[CoreMutation::Delete(1)],
+                MAX_LOAD_BYTES,
+            )
+            .is_err()
+        );
+        assert_eq!(fs::read(&victim).unwrap(), b"victim");
+
+        symlink(&victim, root.join("HEAD.pending")).unwrap();
+        assert!(write_head(&root, 42).is_err());
+        assert_eq!(fs::read(&victim).unwrap(), b"victim");
+
+        symlink(&victim, root.join("MANIFEST.pending")).unwrap();
+        assert!(write_manifest(&root, 2, 0, 0).is_err());
+        assert_eq!(fs::read(&victim).unwrap(), b"victim");
+        fs::remove_dir_all(root).unwrap();
     }
 }
 

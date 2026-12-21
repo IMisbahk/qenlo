@@ -391,10 +391,21 @@ impl CoreStore {
         if dimension == 0 {
             return Err(Error::ZeroDimension);
         }
+        // Checked: `div_ceil`/`next_multiple_of` panic when the rounded-up
+        // value overflows (e.g. `usize::MAX`), so compute them without
+        // adding the rounding slack to `dimension` itself.
+        let lanes_per_row = (dimension / LANE)
+            .checked_add(usize::from(dimension % LANE != 0))
+            .ok_or(Error::CapacityExceeded)?;
+        let code_stride = dimension
+            .checked_add(CODE_ALIGN - 1)
+            .and_then(|rounded| rounded.checked_div(CODE_ALIGN))
+            .and_then(|quotient| quotient.checked_mul(CODE_ALIGN))
+            .ok_or(Error::CapacityExceeded)?;
         Ok(Self {
             dimension,
-            lanes_per_row: dimension.div_ceil(LANE),
-            code_stride: dimension.next_multiple_of(CODE_ALIGN),
+            lanes_per_row,
+            code_stride,
             rows: Vec::new(),
             slot_timestamps: Vec::new(),
             chunks: Vec::new(),
@@ -1324,6 +1335,21 @@ impl CoreStore {
         self.scan_rows(query, predicate, slots, k, scan, true)
     }
 
+    /// Partition count for [`ExactScan::Auto`]: `slots * dimension` saturates
+    /// instead of overflowing, then the result is clamped to the thread
+    /// pool and to at least one part per slot.
+    fn auto_scan_parts(
+        slots: usize,
+        dimension: usize,
+        min_work_per_thread: usize,
+        max_threads: usize,
+    ) -> usize {
+        let work = slots.checked_mul(dimension).unwrap_or(usize::MAX);
+        (work / min_work_per_thread)
+            .clamp(1, max_threads)
+            .min(slots.max(1))
+    }
+
     /// `validate` re-checks every slot against canonical state and the predicate. Slots that
     /// `filter` just produced under `&self` are valid by construction, so the public search
     /// routes skip that per-row read of row metadata; caller-supplied plans keep it.
@@ -1361,13 +1387,16 @@ impl CoreStore {
         let parts = match scan {
             ExactScan::Certified | ExactScan::Int8 | ExactScan::Legacy => 1,
             ExactScan::Parallel => pool::threads(),
-            ExactScan::Auto => (slots.len() * self.dimension
-                / if int8.is_some() {
+            ExactScan::Auto => auto_scan_parts(
+                slots.len(),
+                self.dimension,
+                if int8.is_some() {
                     PARALLEL_MIN_WORK_PER_THREAD_INT8
                 } else {
                     PARALLEL_MIN_WORK_PER_THREAD
-                })
-            .clamp(1, pool::threads()),
+                },
+                pool::threads(),
+            ),
         }
         .min(slots.len().max(1));
         let chunk = slots.len().div_ceil(parts).max(1);
@@ -2361,6 +2390,26 @@ mod tests {
         let slot = store.add(1, 1, 1, [3.0, 4.0]).unwrap();
         assert_eq!(store.record(slot).unwrap().vector(), &[0.6, 0.8]);
         assert_eq!(store.add(1, 2, 2, [1.0, 0.0]), Err(Error::DuplicateId(1)));
+    }
+
+    #[test]
+    fn new_with_max_dimension_is_error_not_panic() {
+        // `next_multiple_of(16)` overflows for usize::MAX and MAX - 15;
+        // `div_ceil(8)` overflows for usize::MAX and MAX - 7.
+        assert!(CoreStore::new(usize::MAX).is_err());
+        assert!(CoreStore::new(usize::MAX - 15).is_err());
+        assert!(CoreStore::new(usize::MAX - 7).is_err());
+        assert!(CoreStore::new(16).is_ok());
+        assert!(CoreStore::new(17).is_ok());
+    }
+
+    #[test]
+    fn auto_scan_parts_saturates_on_slot_dimension_overflow() {
+        // slots * dimension would overflow usize; the part count saturates
+        // and clamps instead of panicking.
+        assert_eq!(CoreStore::auto_scan_parts(usize::MAX, 2, 1 << 18, 4), 4);
+        assert_eq!(CoreStore::auto_scan_parts(10, 2, 1 << 18, 4), 1);
+        assert_eq!(CoreStore::auto_scan_parts(0, 2, 1 << 18, 4), 1);
     }
 
     #[test]
