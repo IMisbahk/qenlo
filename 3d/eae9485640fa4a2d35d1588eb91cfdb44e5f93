@@ -1,0 +1,30 @@
+crates/qenlo/src/storage.rs
+  s_56d4ce67feafac::t_49a40527127321 535,1512-1523
+  s_56d4ce67feafac::t_44dd851c8aee9b 437-443
+  s_56d4ce67feafac::t_42ad90263dc609 861-866,913-918
+  s_56d4ce67feafac::t_173a4cd248a3d8 444,1469-1511,1524-1534
+  s_56d4ce67feafac::t_dc1d7c441b08b6 345-346,348,533-534
+crates/qenlo-core/src/lib.rs
+  s_56d4ce67feafac::t_b7eeec1ba2b551 1338-1346,1348-1352
+  s_56d4ce67feafac::t_5c70e80969d845 1390-1393,1397-1399
+  s_56d4ce67feafac::t_f7ba0f979e7184 394-404,407-408
+  s_56d4ce67feafac::t_88ac345d30f1bb 2395-2409,2411-2413
+  s_56d4ce67feafac::t_49a40527127321 1347,2410
+  s_56d4ce67feafac::t_20121235392ce6 2414
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3deae9485640fa4a2d35d1588eb91cfdb44e5f93",
+  "prompts": {},
+  "sessions": {
+    "s_56d4ce67feafac": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d677983ffffe9EiP31hjzma23d",
+        "model": "muse-glimmer-1.5-30b-uncensored"
+      },
+      "human_author": "Misbah Khursheed <m.misbahkhursheed@gmail.com>"
+    }
+  }
+}
