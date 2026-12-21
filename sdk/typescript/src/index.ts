@@ -213,10 +213,21 @@ export class Collection implements Disposable {
 
   private static config(dimension: number, options: CollectionOptions): [number, number, bigint] {
     Collection.validateDimension(dimension);
-    const backends: Record<ExecutionMode, number> = { cpu: 0, automatic: 1, "gpu-required": 2 };
-    const filters: Record<GpuFilterMode, number> = { "cpu-mask": 0, "cpu-rows": 1, "gpu-predicate": 2 };
-    const backend = backends[options.backend ?? "cpu"];
-    const filter = filters[options.gpuFilterMode ?? "gpu-predicate"];
+    // Null-prototype maps: lookups for "__proto__", "constructor", "toString", etc.
+    // must yield undefined, not inherited Object.prototype members. The hasOwn
+    // guards make the check explicit even if a map is ever given a prototype.
+    const backends: Record<string, number> = Object.create(null);
+    backends["cpu"] = 0;
+    backends["automatic"] = 1;
+    backends["gpu-required"] = 2;
+    const filters: Record<string, number> = Object.create(null);
+    filters["cpu-mask"] = 0;
+    filters["cpu-rows"] = 1;
+    filters["gpu-predicate"] = 2;
+    const backendKey = options.backend ?? "cpu";
+    const filterKey = options.gpuFilterMode ?? "gpu-predicate";
+    const backend = Object.hasOwn(backends, backendKey) ? backends[backendKey] : undefined;
+    const filter = Object.hasOwn(filters, filterKey) ? filters[filterKey] : undefined;
     const budget = options.gpuAllocationBudgetBytes ?? 512n * 1024n * 1024n;
     if (backend === undefined) throw new RangeError(`unknown backend: ${String(options.backend)}`);
     if (filter === undefined) throw new RangeError(`unknown GPU filter mode: ${String(options.gpuFilterMode)}`);

@@ -171,11 +171,15 @@ class _CanonicalBuffer:
 
 
 def _validate_u64(value: int, name: str) -> None:
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must fit unsigned 64-bit integer")
     if not 0 <= value <= 2**64 - 1:
         raise ValueError(f"{name} must fit unsigned 64-bit integer")
 
 
 def _validate_i64(value: int, name: str) -> None:
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must fit signed 64-bit integer")
     if not -(2**63) <= value <= 2**63 - 1:
         raise ValueError(f"{name} must fit signed 64-bit integer")
 
