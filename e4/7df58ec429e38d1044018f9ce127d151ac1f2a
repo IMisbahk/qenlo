@@ -1,0 +1,19 @@
+crates/qenlo-core/src/lib.rs
+  s_56d4ce67feafac::t_df7aa99125c44d 1390
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e47df58ec429e38d1044018f9ce127d151ac1f2a",
+  "prompts": {},
+  "sessions": {
+    "s_56d4ce67feafac": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_d677983ffffe9EiP31hjzma23d",
+        "model": "muse-glimmer-1.5-30b-uncensored"
+      },
+      "human_author": "Misbah Khursheed <m.misbahkhursheed@gmail.com>"
+    }
+  }
+}
